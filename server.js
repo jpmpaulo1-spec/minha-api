@@ -54,7 +54,7 @@ app.post('/api/limpar_historico', (req, res) => {
 // ==========================================
 // INICIANDO O SERVIDOR
 // ==========================================
-const PORTA = 3000;
+const PORTA = const PORTA = process.env.PORTA || process.env.PORT || 3000;
 app.listen(PORTA, () => {
     console.log(`✅ API rodando perfeitamente em http://localhost:${PORTA}`);
 });
