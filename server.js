@@ -69,7 +69,10 @@ app.get('/api/historico_compras', async (req, res) => {
 app.post('/api/historico_compras', async (req, res) => {
     try {
         const { usuario, dados } = req.body;
-        const userKey = usuario?.toLowerCase();
+        if (!usuario) {
+            return res.status(400).json({ erro: "Nome de usuário não informado." });
+        }
+        const userKey = usuario.toLowerCase();
 
         await User.findOneAndUpdate(
             { usuario: userKey },
@@ -99,7 +102,10 @@ app.get('/api/ciclo', async (req, res) => {
 app.post('/api/ciclo', async (req, res) => {
     try {
         const { usuario, valor } = req.body;
-        const userKey = usuario?.toLowerCase();
+        if (!usuario) {
+            return res.status(400).json({ erro: "Nome de usuário não informado." });
+        }
+        const userKey = usuario.toLowerCase();
 
         await User.findOneAndUpdate(
             { usuario: userKey },
@@ -117,7 +123,10 @@ app.post('/api/ciclo', async (req, res) => {
 app.post('/api/limpar_historico', async (req, res) => {
     try {
         const { usuario } = req.body;
-        const userKey = usuario?.toLowerCase();
+        if (!usuario) {
+            return res.status(400).json({ erro: "Nome de usuário não informado." });
+        }
+        const userKey = usuario.toLowerCase();
 
         await User.deleteOne({ usuario: userKey });
 
