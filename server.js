@@ -1,92 +1,118 @@
 const express = require('express');
 const cors = require('cors');
-const fs = require('fs');
-const path = require('path');
+const mongoose = require('mongoose');
 
 const app = express();
 
 // Configurações essenciais
-app.use(cors()); // Permite que o frontend (seu site) acesse esta API
+app.use(cors()); // Permite que o frontend acesse esta API
 app.use(express.json()); // Permite que a API entenda arquivos JSON
 
-// Caminho do arquivo físico para persistência definitiva (salva no disco do servidor)
-const filePath = path.join(__dirname, 'database.json');
+// Conexão com o MongoDB Atlas usando a variável de ambiente do Render
+mongoose.connect(process.env.DATABASE_URL)
+    .then(() => console.log('✅ MongoDB Conectado com sucesso!'))
+    .catch(err => console.error('❌ Erro ao conectar no MongoDB:', err));
 
-// Funções para gerenciar o arquivo JSON persistente
-function lerBanco() {
-    try {
-        if (!fs.existsSync(filePath)) {
-            fs.writeFileSync(filePath, JSON.stringify({ compras: {}, ciclos: {} }, null, 2));
-        }
-        return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    } catch (e) {
-        return { compras: {}, ciclos: {} };
-    }
-}
+// Definindo o modelo de dados para os usuários no MongoDB
+const userSchema = new mongoose.Schema({
+    usuario: { type: String, required: true, unique: true, lowercase: true },
+    compras: { type: Array, default: [] },
+    ciclo: { type: Number, default: 0 }
+});
 
-function salvarBanco(dados) {
-    fs.writeFileSync(filePath, JSON.stringify(dados, null, 2));
-}
+const User = mongoose.model('User', userSchema);
 
 // ==========================================
 // ROTAS DA API
 // ==========================================
 
 // 1. Rota para LER o histórico de compras do usuário (ou consolidado para o Admin)
-app.get('/api/historico_compras', (req, res) => {
-    const db = lerBanco();
-    const usuario = req.query.user; 
+app.get('/api/historico_compras', async (req, res) => {
+    try {
+        const usuario = req.query.user;
 
-    if (usuario && (usuario.toLowerCase() === 'admin' || usuario.toLowerCase().includes('admin'))) {
-        let todasAsCompras = [];
-        for (let u in db.compras) {
-            if (Array.isArray(db.compras[u])) {
-                db.compras[u].forEach(compra => {
-                    todasAsCompras.push({ usuario: u, ...compra });
-                });
-            }
+        if (usuario && (usuario.toLowerCase() === 'admin' || usuario.toLowerCase().includes('admin'))) {
+            const todosUsuarios = await User.find({});
+            let todasAsCompras = [];
+            
+            todosUsuarios.forEach(uDoc => {
+                if (Array.isArray(uDoc.compras)) {
+                    uDoc.compras.forEach(compra => {
+                        todasAsCompras.push({ usuario: uDoc.usuario, ...compra });
+                    });
+                }
+            });
+            return res.json(todasAsCompras);
         }
-        return res.json(todasAsCompras);
-    }
 
-    const historico = db.compras[usuario] || []; 
-    res.json(historico);
+        const userDoc = await User.findOne({ usuario: usuario?.toLowerCase() });
+        const historico = userDoc ? userDoc.compras : [];
+        res.json(historico);
+    } catch (erro) {
+        res.status(500).json({ erro: "Erro ao buscar histórico de compras." });
+    }
 });
 
 // 2. Rota para SALVAR o histórico de compras
-app.post('/api/historico_compras', (req, res) => {
-    const { usuario, dados } = req.body; 
-    let db = lerBanco();
-    db.compras[usuario] = dados; 
-    salvarBanco(db);
-    res.json({ mensagem: "Histórico salvo com sucesso!" });
+app.post('/api/historico_compras', async (req, res) => {
+    try {
+        const { usuario, dados } = req.body;
+        const userKey = usuario?.toLowerCase();
+
+        await User.findOneAndUpdate(
+            { usuario: userKey },
+            { compras: dados },
+            { upsert: true, new: true }
+        );
+
+        res.json({ mensagem: "Histórico salvo com sucesso!" });
+    } catch (erro) {
+        res.status(500).json({ erro: "Erro ao salvar histórico de compras." });
+    }
 });
 
 // 3. Rota para LER o ciclo atual
-app.get('/api/ciclo', (req, res) => {
-    const db = lerBanco();
-    const usuario = req.query.user;
-    const ciclo = db.ciclos[usuario] || 0;
-    res.json({ ciclo_atual: ciclo });
+app.get('/api/ciclo', async (req, res) => {
+    try {
+        const usuario = req.query.user?.toLowerCase();
+        const userDoc = await User.findOne({ usuario });
+        const ciclo = userDoc ? (userDoc.ciclo || 0) : 0;
+        res.json({ ciclo_atual: ciclo });
+    } catch (erro) {
+        res.status(500).json({ erro: "Erro ao buscar o ciclo." });
+    }
 });
 
 // 4. Rota para SALVAR o ciclo atual
-app.post('/api/ciclo', (req, res) => {
-    const { usuario, valor } = req.body;
-    let db = lerBanco();
-    db.ciclos[usuario] = valor;
-    salvarBanco(db);
-    res.json({ mensagem: "Ciclo atualizado!" });
+app.post('/api/ciclo', async (req, res) => {
+    try {
+        const { usuario, valor } = req.body;
+        const userKey = usuario?.toLowerCase();
+
+        await User.findOneAndUpdate(
+            { usuario: userKey },
+            { ciclo: valor },
+            { upsert: true, new: true }
+        );
+
+        res.json({ mensagem: "Ciclo atualizado!" });
+    } catch (erro) {
+        res.status(500).json({ erro: "Erro ao atualizar o ciclo." });
+    }
 });
 
 // 5. Rota para LIMPAR o histórico
-app.post('/api/limpar_historico', (req, res) => {
-    const { usuario } = req.body;
-    let db = lerBanco();
-    delete db.compras[usuario];
-    delete db.ciclos[usuario];
-    salvarBanco(db);
-    res.json({ mensagem: "Histórico apagado!" });
+app.post('/api/limpar_historico', async (req, res) => {
+    try {
+        const { usuario } = req.body;
+        const userKey = usuario?.toLowerCase();
+
+        await User.deleteOne({ usuario: userKey });
+
+        res.json({ mensagem: "Histórico apagado!" });
+    } catch (erro) {
+        res.status(500).json({ erro: "Erro ao apagar histórico." });
+    }
 });
 
 // ==========================================
