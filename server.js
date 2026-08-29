@@ -36,18 +36,30 @@ app.get('/api/historico_compras', async (req, res) => {
             let todasAsCompras = [];
             
             todosUsuarios.forEach(uDoc => {
-                if (Array.isArray(uDoc.compras)) {
-                    uDoc.compras.forEach(compra => {
-                        todasAsCompras.push({ usuario: uDoc.usuario, ...compra });
-                    });
+                let comprasDoUser = uDoc.compras;
+                if (comprasDoUser) {
+                    if (Array.isArray(comprasDoUser)) {
+                        comprasDoUser.forEach(compra => {
+                            todasAsCompras.push({ usuario: uDoc.usuario, ...compra });
+                        });
+                    } else if (typeof comprasDoUser === 'object') {
+                        Object.values(comprasDoUser).forEach(compra => {
+                            todasAsCompras.push({ usuario: uDoc.usuario, ...compra });
+                        });
+                    }
                 }
             });
             return res.json(todasAsCompras);
         }
 
         const userDoc = await User.findOne({ usuario: usuario?.toLowerCase() });
-        const historico = userDoc ? userDoc.compras : [];
-        res.json(historico);
+        let historico = userDoc ? userDoc.compras : [];
+        
+        if (!Array.isArray(historico) && typeof historico === 'object') {
+            historico = Object.values(historico);
+        }
+        
+        res.json(historico || []);
     } catch (erro) {
         res.status(500).json({ erro: "Erro ao buscar histórico de compras." });
     }
